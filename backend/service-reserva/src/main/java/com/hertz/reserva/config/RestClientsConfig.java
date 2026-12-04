@@ -53,6 +53,12 @@ public class RestClientsConfig {
     }
 
     @Bean
+    public RestClient notificacionRestClient(@Value("${services.notificacion.url}") String url,
+                                             @Value("${gateway.secret}") String secreto) {
+        return crear(url, secreto);
+    }
+
+    @Bean
     public RestClient contratoRestClient(@Value("${services.contrato.url}") String url,
                                          @Value("${gateway.secret}") String secreto) {
         return crear(url, secreto);

@@ -97,13 +97,14 @@ public class ReservaService {
     private final ClienteClient clientes;
     private final ContratoClient contratos;
     private final IncidenciaClient incidencias;
+    private final AvisosCliente avisos;
     private final TransactionTemplate tx;
     private final Clock reloj;
     private final int maxDias;
 
     public ReservaService(ReservaRepository reservas, HistorialReservaRepository historial,
                           FlotaClient flota, ClienteClient clientes, ContratoClient contratos,
-                          IncidenciaClient incidencias,
+                          IncidenciaClient incidencias, AvisosCliente avisos,
                           PlatformTransactionManager transacciones, Clock reloj,
                           @Value("${reserva.max-dias:60}") int maxDias) {
         this.reservas = reservas;
@@ -112,6 +113,7 @@ public class ReservaService {
         this.clientes = clientes;
         this.contratos = contratos;
         this.incidencias = incidencias;
+        this.avisos = avisos;
         this.tx = new TransactionTemplate(transacciones);
         this.reloj = reloj;
         this.maxDias = maxDias;
@@ -142,8 +144,9 @@ public class ReservaService {
         UUID id = UUID.randomUUID();
         var apartado = flota.apartar(id.toString(), recojo, categoria, pedido.fechaInicio(), pedido.fechaFin(),
                 esVacio(pedido.placa()) ? null : pedido.placa().trim().toUpperCase());
+        ReservaResponse creada;
         try {
-            return tx.execute(estado -> {
+            creada = tx.execute(estado -> {
                 Reserva guardada = reservas.save(new Reserva(id, cliente.idCliente(), categoria, recojo, devolucion,
                         pedido.fechaInicio(), pedido.fechaFin(), apartado.placa(), actor.usuarioONombre(),
                         cliente.nombreCompleto(), cliente.documento(), cliente.telefono()));
@@ -156,6 +159,9 @@ public class ReservaService {
             liberarSinFallar(id);   // compensación: no dejar un vehículo apartado sin reserva
             throw ex;
         }
+        avisos.reservaConfirmada(new AvisosCliente.DatosAviso(id, cliente.idCliente(), apartado.placa(), recojo,
+                devolucion, pedido.fechaInicio(), pedido.fechaFin()));
+        return creada;
     }
 
     // ---------------------------------------------------------------- consultar
@@ -311,11 +317,13 @@ public class ReservaService {
         if (nuevo == EstadoReserva.FINALIZADA) {
             liberarSinFallar(reserva.getId());   // el vehículo volvió: que quede libre para otras reservas
             recibirVehiculo(reserva);            // y en flota deja de figurar como ALQUILADO
+            avisos.vehiculoDevuelto(datosAviso(reserva));
             // Si volvió con daños nuevos, se registra su incidencia: eso lo manda a MANTENIMIENTO hasta repararlo.
             registrarIncidenciaPorDanos(reserva, idContrato, cambios.devolucion(), actor);
         }
         if (nuevo == EstadoReserva.EN_CURSO) {
             contratos.crear(reserva.getId(), actor.usuario(), cambios.entrega());
+            avisos.vehiculoEntregado(datosAviso(reserva));
         }
         return respuesta;
     }
@@ -326,10 +334,12 @@ public class ReservaService {
         if (cambios.estado() == EstadoReserva.EN_CURSO) {
             entregarVehiculo(reserva);
             contratos.crear(reserva.getId(), actor.usuario(), cambios.entrega());
+            avisos.vehiculoEntregado(datosAviso(reserva));   // el servicio de avisos no repite los ya enviados
         } else if (cambios.estado() == EstadoReserva.FINALIZADA) {
             UUID idContrato = contratos.finalizar(reserva.getId(), actor.usuario(), cambios.devolucion());
             liberarSinFallar(reserva.getId());
             recibirVehiculo(reserva);
+            avisos.vehiculoDevuelto(datosAviso(reserva));
             registrarIncidenciaPorDanos(reserva, idContrato, cambios.devolucion(), actor);   // no duplica si ya existe
         }
         return ReservaResponse.de(reserva);
@@ -484,6 +494,11 @@ public class ReservaService {
             throw ReservaException.solicitudInvalida(
                     "Si el cliente no está conforme, explica el motivo en las observaciones");
         }
+    }
+
+    private static AvisosCliente.DatosAviso datosAviso(Reserva r) {
+        return new AvisosCliente.DatosAviso(r.getId(), r.getIdCliente(), r.getPlacaAsignada(), r.getSucursalRecojo(),
+                r.getSucursalDevolucion(), r.getFechaInicio(), r.getFechaFin());
     }
 
     private void entregarVehiculo(Reserva reserva) {

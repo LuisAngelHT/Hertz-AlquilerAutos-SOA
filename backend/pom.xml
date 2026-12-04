@@ -17,5 +17,6 @@
         <module>service-cliente</module>
         <module>service-incidencia</module>
         <module>service-contrato</module>
+        <module>service-notificacion</module>
     </modules>
 </project>

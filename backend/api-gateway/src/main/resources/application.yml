@@ -32,6 +32,11 @@ spring:
               uri: ${INCIDENCIA_SERVICE_URL:http://localhost:8085}
               predicates:
                 - Path=/api/v1/incidencia,/api/v1/incidencia/**
+            # SVC-06 Notificación: solo el administrador general consulta; reservas llama directo.
+            - id: service-notificacion
+              uri: ${NOTIFICACION_SERVICE_URL:http://localhost:8088}
+              predicates:
+                - Path=/api/v1/notificacion,/api/v1/notificacion/**
             - id: service-contrato
               uri: ${CONTRATO_SERVICE_URL:http://localhost:8086}
               predicates:

@@ -1,0 +1,27 @@
+# SVC-06 ServicioNotificacion. Sin valores secretos: se leen de variables de entorno.
+server:
+  port: ${PORT:8088}
+
+spring:
+  application:
+    name: service-notificacion
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 3
+      minimum-idle: 1
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+gateway:
+  secret: ${GATEWAY_SECRET}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

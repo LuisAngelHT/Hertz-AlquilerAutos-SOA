@@ -45,6 +45,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -85,6 +86,7 @@ class ReservaServiceTest {
         incidencias = Mockito.mock(IncidenciaClient.class);
         Clock reloj = Clock.fixed(HOY.atStartOfDay(ZoneId.of("America/Lima")).toInstant(), ZoneId.of("America/Lima"));
         service = new ReservaService(reservas, historial, flota, clientes, contratos, incidencias,
+                mock(AvisosCliente.class),
                 Mockito.mock(PlatformTransactionManager.class), reloj, 60);
 
         when(reservas.save(any(Reserva.class))).thenAnswer(inv -> inv.getArgument(0));

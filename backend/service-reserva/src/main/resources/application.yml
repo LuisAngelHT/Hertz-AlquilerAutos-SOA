@@ -41,6 +41,8 @@ services:
     url: ${CONTRATO_SERVICE_URL:http://localhost:8086}
   incidencia:
     url: ${INCIDENCIA_SERVICE_URL:http://localhost:8085}
+  notificacion:
+    url: ${NOTIFICACION_SERVICE_URL:http://localhost:8088}
 
 # Reglas de negocio ajustables.
 reserva:
