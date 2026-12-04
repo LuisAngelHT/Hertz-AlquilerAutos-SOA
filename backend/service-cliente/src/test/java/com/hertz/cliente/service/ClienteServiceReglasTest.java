@@ -14,6 +14,7 @@ import org.mockito.Mockito;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -76,21 +77,35 @@ class ClienteServiceReglasTest {
     @Test
     void listarSoloLoPuedeHacerElPersonal() {
         assertEquals("ROL_NO_PERMITIDO", assertThrows(ClienteException.class,
-                () -> service.listar(null, null, null, "CLIENTE")).getCodigo());
+                () -> service.listar(null, null, null, Sort.Direction.ASC, "CLIENTE")).getCodigo());
     }
 
     @Test
     void listarLimitaElTamanoYNormalizaElTexto() {
         when(repo.buscar(anyString(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(cliente()), PageRequest.of(0, 50), 1));
-        var pagina = service.listar(" Ana ", -4, 9999, "AGENTE");
+        var pagina = service.listar(" Ana ", -4, 9999, Sort.Direction.ASC, "AGENTE");
 
         ArgumentCaptor<Pageable> p = ArgumentCaptor.forClass(Pageable.class);
         verify(repo).buscar(org.mockito.ArgumentMatchers.eq("%ana%"), p.capture());
         assertEquals(50, p.getValue().getPageSize());
         assertEquals(0, p.getValue().getPageNumber());
+        assertEquals(Sort.Direction.ASC, p.getValue().getSort().getOrderFor("apellidos").getDirection());
         assertEquals(1, pagina.total());
         assertEquals(1, pagina.clientes().size());
+    }
+
+    @Test
+    void listarPermiteOrdenDescendente() {
+        when(repo.buscar(anyString(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(cliente()), PageRequest.of(0, 10), 1));
+
+        service.listar(null, null, null, Sort.Direction.DESC, "AGENTE");
+
+        ArgumentCaptor<Pageable> p = ArgumentCaptor.forClass(Pageable.class);
+        verify(repo).buscar(org.mockito.ArgumentMatchers.eq("%"), p.capture());
+        assertEquals(Sort.Direction.DESC, p.getValue().getSort().getOrderFor("apellidos").getDirection());
+        assertEquals(Sort.Direction.DESC, p.getValue().getSort().getOrderFor("nombres").getDirection());
     }
 
     @Test

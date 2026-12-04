@@ -8,6 +8,7 @@ import com.hertz.cliente.dto.ClienteResponse;
 import com.hertz.cliente.entity.TipoDocumento;
 import com.hertz.cliente.service.ClienteService;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -31,13 +32,14 @@ public class ClienteController {
         return service.buscar(tipoDocumento, numeroDocumento, rol);
     }
 
-    // Listado de todos los clientes (personal), paginado: ?texto=ana&pagina=0&tamano=10
+    // Listado de clientes (personal), paginado y ordenable: ?texto=ana&pagina=0&tamano=10&orden=ASC
     @GetMapping("/todos")
     public PaginaClientesResponse listar(@RequestParam(required = false) String texto,
                                          @RequestParam(required = false) Integer pagina,
                                          @RequestParam(required = false) Integer tamano,
+                                         @RequestParam(required = false, defaultValue = "ASC") Sort.Direction orden,
                                          @RequestHeader("X-Rol") String rol) {
-        return service.listar(texto, pagina, tamano, rol);
+        return service.listar(texto, pagina, tamano, orden, rol);
     }
 
     // El perfil del cliente que inició sesión y la edición de su teléfono y licencia (rol CLIENTE).

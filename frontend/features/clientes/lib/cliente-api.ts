@@ -21,15 +21,16 @@ export interface PaginaClientes {
   clientes: Cliente[];
 }
 
-/** GET /api/v1/cliente/todos — todos los clientes, paginado, con búsqueda opcional por nombre, documento o correo. */
+/** GET /api/v1/cliente/todos — listado paginado y filtrable, ordenado por apellido y nombre. */
 export function listarClientes(
   token: string,
-  filtro: { texto?: string; pagina?: number; tamano?: number } = {},
+  filtro: { texto?: string; pagina?: number; tamano?: number; orden?: "ASC" | "DESC" } = {},
 ): Promise<PaginaClientes> {
   const query = new URLSearchParams();
   if (filtro.texto?.trim()) query.set("texto", filtro.texto.trim());
   if (filtro.pagina !== undefined) query.set("pagina", String(filtro.pagina));
   if (filtro.tamano !== undefined) query.set("tamano", String(filtro.tamano));
+  if (filtro.orden !== undefined) query.set("orden", filtro.orden);
   const sufijo = query.toString();
   return requestJson(`/api/v1/cliente/todos${sufijo ? `?${sufijo}` : ""}`, {
     headers: authHeaders(token),

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { BadgeCheck, ChevronLeft, ChevronRight, LoaderCircle, Search } from "lucide-react";
+import { ArrowUpDown, BadgeCheck, ChevronLeft, ChevronRight, LoaderCircle, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -20,14 +20,27 @@ interface ClientesListaProps {
 export function ClientesLista({ token, onAuthExpired }: ClientesListaProps) {
   const [texto, setTexto] = useState("");
   const [aplicado, setAplicado] = useState("");
+  const [orden, setOrden] = useState<"ASC" | "DESC">("ASC");
   const [pagina, setPagina] = useState(0);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [resultado, setResultado] = useState<PaginaClientes | null>(null);
 
   useEffect(() => {
+    const textoBuscado = texto.trim();
+    if (textoBuscado === aplicado) return;
+
+    const espera = setTimeout(() => {
+      setCargando(true);
+      setPagina(0);
+      setAplicado(textoBuscado);
+    }, 300);
+    return () => clearTimeout(espera);
+  }, [texto, aplicado]);
+
+  useEffect(() => {
     let activo = true;
-    listarClientes(token, { texto: aplicado, pagina, tamano: POR_PAGINA })
+    listarClientes(token, { texto: aplicado, pagina, tamano: POR_PAGINA, orden })
       .then((datos) => {
         if (!activo) return;
         setResultado(datos);
@@ -48,18 +61,26 @@ export function ClientesLista({ token, onAuthExpired }: ClientesListaProps) {
     return () => {
       activo = false;
     };
-  }, [token, aplicado, pagina, onAuthExpired]);
+  }, [token, aplicado, pagina, orden, onAuthExpired]);
 
   function buscar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setCargando(true);
-    setPagina(0);
-    setAplicado(texto);
+    const textoBuscado = texto.trim();
+    if (textoBuscado !== aplicado || pagina !== 0) {
+      setCargando(true);
+      setPagina(0);
+      setAplicado(textoBuscado);
+    }
   }
 
   function irAPagina(nueva: number) {
     setCargando(true);
     setPagina(nueva);
+  }
+
+  function alternarOrden() {
+    setCargando(true);
+    setOrden((actual) => (actual === "ASC" ? "DESC" : "ASC"));
   }
 
   const desde = resultado && resultado.total > 0 ? resultado.pagina * resultado.tamano + 1 : 0;
@@ -83,7 +104,7 @@ export function ClientesLista({ token, onAuthExpired }: ClientesListaProps) {
               aria-label="Buscar clientes"
               maxLength={60}
               autoComplete="off"
-              className="h-11 rounded-xl border-zinc-200 bg-white px-3 text-sm"
+              className="h-11 flex-1 rounded-xl border-zinc-200 bg-white px-3 text-sm"
             />
             <Button
               type="submit"
@@ -92,6 +113,17 @@ export function ClientesLista({ token, onAuthExpired }: ClientesListaProps) {
             >
               {cargando ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Search className="size-4" aria-hidden="true" />}
               Buscar
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={alternarOrden}
+              disabled={cargando}
+              aria-label={`Cambiar a orden ${orden === "ASC" ? "descendente" : "ascendente"}`}
+              className="h-11 rounded-xl border-zinc-200 px-4"
+            >
+              <ArrowUpDown className="size-4" aria-hidden="true" />
+              {orden === "ASC" ? "Ascendente" : "Descendente"}
             </Button>
           </form>
           {error && (

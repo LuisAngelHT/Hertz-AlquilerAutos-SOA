@@ -130,13 +130,15 @@ public class ClienteService {
 
     /** Listado de todos los clientes, paginado y con búsqueda opcional por nombre, documento o correo. Solo personal. */
     @Transactional(readOnly = true)
-    public PaginaClientesResponse listar(String texto, Integer pagina, Integer tamano, String rol) {
+    public PaginaClientesResponse listar(String texto, Integer pagina, Integer tamano,
+                                         Sort.Direction orden, String rol) {
         exigirGestion(rol);
         String patron = texto == null || texto.isBlank() ? "%" : "%" + texto.trim().toLowerCase() + "%";
         int paginaPedida = pagina == null ? 0 : Math.max(0, pagina);
         int tamanoPedido = tamano == null ? TAMANO_POR_DEFECTO : Math.min(TAMANO_MAXIMO, Math.max(1, tamano));
+        Sort.Direction ordenSeguro = orden == null ? Sort.Direction.ASC : orden;
         Page<Cliente> resultado = repository.buscar(patron, PageRequest.of(paginaPedida, tamanoPedido,
-                Sort.by("apellidos", "nombres")));
+                Sort.by(ordenSeguro, "apellidos", "nombres")));
         return new PaginaClientesResponse(resultado.getTotalElements(), paginaPedida, tamanoPedido,
                 resultado.getTotalPages(), resultado.getContent().stream().map(this::aRespuesta).toList());
     }
