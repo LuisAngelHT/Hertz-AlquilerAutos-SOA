@@ -15,6 +15,11 @@ export interface Cliente {
   vencimientoLicencia: string | null;
   licenciaVigente: boolean;
   historialAlquileres: unknown[];
+  /** Auditoría (no llega al propio cliente). */
+  creadoEn?: string | null;
+  creadoPor?: string | null;
+  actualizadoEn?: string | null;
+  actualizadoPor?: string | null;
 }
 
 export interface ClienteRegistroRequest {

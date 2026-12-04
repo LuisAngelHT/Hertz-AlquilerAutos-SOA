@@ -48,6 +48,11 @@ public class ClienteException extends RuntimeException {
                 "La licencia de conducir está vencida; ingresa una vigente");
     }
 
+    public static ClienteException periodoInvalido() {
+        return new ClienteException("PERIODO_INVALIDO", HttpStatus.BAD_REQUEST,
+                "El periodo no es válido: la fecha inicial va antes que la final y abarca 5 años como máximo");
+    }
+
     public static ClienteException soloCliente() {
         return new ClienteException("ROL_NO_PERMITIDO", HttpStatus.FORBIDDEN,
                 "Solo un cliente puede consultar o editar su propio perfil");

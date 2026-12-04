@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowUpRight,
+  BarChart3,
   CarFront,
   Search,
   ShieldCheck,
@@ -20,10 +21,11 @@ import {
 } from "@/features/auth/lib/auth-session";
 import { ClienteBusqueda } from "@/features/clientes/components/cliente-busqueda";
 import { ClientesLista } from "@/features/clientes/components/clientes-lista";
+import { ClientesReportes } from "@/features/clientes/components/clientes-reportes";
 import { PortalCliente } from "@/features/clientes/components/portal-cliente";
 import { ClienteRegistroForm } from "@/features/clientes/components/cliente-registro-form";
 
-type VistaClientes = "todos" | "buscar" | "registrar";
+type VistaClientes = "todos" | "buscar" | "registrar" | "reportes";
 
 function esPersonal(rol: string): boolean {
   return rol === "AGENTE" || rol === "ADMINISTRADOR" || rol === "ADMINISTRADOR_SUCURSAL";
@@ -150,10 +152,25 @@ export function ClientesDashboard() {
               <UserPlus className="size-4" aria-hidden="true" />
               Registrar cliente
             </Button>
+            <Button
+              type="button"
+              variant={vista === "reportes" ? "default" : "ghost"}
+              onClick={() => setVista("reportes")}
+              className={
+                vista === "reportes"
+                  ? "h-10 rounded-xl bg-zinc-950 px-4 text-white hover:bg-zinc-800"
+                  : "h-10 rounded-xl px-4 text-zinc-600"
+              }
+            >
+              <BarChart3 className="size-4" aria-hidden="true" />
+              Reportes
+            </Button>
           </div>
 
-          <div className="mx-auto max-w-5xl">
-            {vista === "todos" ? (
+          <div className={`mx-auto ${vista === "todos" || vista === "reportes" ? "max-w-7xl" : "max-w-5xl"}`}>
+            {vista === "reportes" ? (
+              <ClientesReportes token={sesion.token} onAuthExpired={sesionExpirada} />
+            ) : vista === "todos" ? (
               <ClientesLista token={sesion.token} onAuthExpired={sesionExpirada} />
             ) : vista === "buscar" ? (
               <ClienteBusqueda

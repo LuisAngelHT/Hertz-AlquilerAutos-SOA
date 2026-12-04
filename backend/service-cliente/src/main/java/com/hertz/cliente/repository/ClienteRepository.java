@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,6 +21,8 @@ public interface ClienteRepository extends JpaRepository<Cliente, UUID> {
     boolean existsByEmailIgnoreCase(String email);
 
     Optional<Cliente> findByEmailIgnoreCase(String email);
+
+    List<Cliente> findByCreadoEnGreaterThanEqualAndCreadoEnLessThanOrderByCreadoEnDesc(Instant desde, Instant hasta);
 
     /** Listado paginado; "texto" (en minúsculas, con % a los lados; "%" = todos) busca en nombre, documento y correo. */
     @Query("""

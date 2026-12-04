@@ -109,6 +109,36 @@ class ClienteServiceReglasTest {
     }
 
     @Test
+    void ordenaPorLaColumnaPedidaEIgnoraLasNoPermitidas() {
+        when(repo.buscar(anyString(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(cliente()), PageRequest.of(0, 10), 1));
+
+        service.listar(null, null, null, "email", Sort.Direction.DESC, "AGENTE");
+        service.listar(null, null, null, "password", Sort.Direction.ASC, "AGENTE");
+
+        ArgumentCaptor<Pageable> p = ArgumentCaptor.forClass(Pageable.class);
+        verify(repo, org.mockito.Mockito.times(2)).buscar(org.mockito.ArgumentMatchers.eq("%"), p.capture());
+        assertEquals(Sort.Direction.DESC, p.getAllValues().get(0).getSort().getOrderFor("email").getDirection());
+        assertEquals(null, p.getAllValues().get(1).getSort().getOrderFor("password"));
+        assertEquals(Sort.Direction.ASC, p.getAllValues().get(1).getSort().getOrderFor("apellidos").getDirection());
+    }
+
+    @Test
+    void elReporteDeNuevosCubreTodosLosMesesDelPeriodo() {
+        when(repo.findByCreadoEnGreaterThanEqualAndCreadoEnLessThanOrderByCreadoEnDesc(any(), any()))
+                .thenReturn(List.of());
+
+        var reporte = service.reporteNuevos(LocalDate.of(2026, 1, 15), LocalDate.of(2026, 3, 2), "ADMINISTRADOR");
+
+        assertEquals(List.of("2026-01", "2026-02", "2026-03"), reporte.porMes().stream().map(m -> m.mes()).toList());
+        assertEquals(0, reporte.total());
+        assertEquals("PERIODO_INVALIDO", assertThrows(ClienteException.class, () -> service.reporteNuevos(
+                LocalDate.of(2026, 5, 1), LocalDate.of(2026, 1, 1), "AGENTE")).getCodigo());
+        assertEquals("ROL_NO_PERMITIDO", assertThrows(ClienteException.class,
+                () -> service.reporteNuevos(null, null, "CLIENTE")).getCodigo());
+    }
+
+    @Test
     void elClienteVeYEditaSuPropioPerfil() {
         Cliente c = cliente();
         when(repo.findByEmailIgnoreCase("ana@mail.com")).thenReturn(Optional.of(c));

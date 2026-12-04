@@ -5,6 +5,7 @@ import com.hertz.cliente.dto.ActualizarClienteRequest;
 import com.hertz.cliente.dto.ActualizarPerfilRequest;
 import com.hertz.cliente.dto.ClienteRequest;
 import com.hertz.cliente.dto.PaginaClientesResponse;
+import com.hertz.cliente.dto.ReporteNuevosResponse;
 import com.hertz.cliente.dto.ClienteResponse;
 import com.hertz.cliente.entity.Cliente;
 import com.hertz.cliente.entity.TipoDocumento;
@@ -17,6 +18,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Set;
@@ -78,8 +82,12 @@ public class ClienteService {
 
     // Registro presencial: solo AGENTE o ADMINISTRADOR
     public ClienteResponse registrarPresencial(ClienteRequest request, String rol) {
+        return registrarPresencial(request, rol, null);
+    }
+
+    public ClienteResponse registrarPresencial(ClienteRequest request, String rol, String usuario) {
         exigirGestion(rol);
-        return registrar(request);
+        return registrar(request, usuario);
     }
 
     /**
@@ -88,6 +96,10 @@ public class ClienteService {
      * si Auth falla, se compensa borrándolo.
      */
     public ClienteResponse registrar(ClienteRequest request) {
+        return registrar(request, null);
+    }
+
+    private ClienteResponse registrar(ClienteRequest request, String usuario) {
         String documento = normalizar(request.numeroDocumento());
         validarDocumento(request.tipoDocumento(), documento);
         String email = request.email().trim().toLowerCase();
@@ -101,11 +113,13 @@ public class ClienteService {
             throw ClienteException.correoYaRegistrado();
         }
 
-        Cliente guardado = repository.save(new Cliente(
+        Cliente nuevo = new Cliente(
                 request.tipoDocumento(), documento,
                 request.nombres().trim(), request.apellidos().trim(),
                 request.fechaNacimiento(), email,
-                request.telefono(), request.licenciaConducir(), request.vencimientoLicencia()));
+                request.telefono(), request.licenciaConducir(), request.vencimientoLicencia());
+        nuevo.registrarCreador(usuario == null || usuario.isBlank() ? "AUTORREGISTRO" : usuario.trim());
+        Cliente guardado = repository.save(nuevo);
 
         try {
             authClient.crearCredenciales(email, nombreCompleto(guardado), request.password(), guardado.getId());
@@ -118,6 +132,11 @@ public class ClienteService {
 
     @Transactional
     public ClienteResponse actualizar(UUID id, ActualizarClienteRequest request, String rol) {
+        return actualizar(id, request, rol, null);
+    }
+
+    @Transactional
+    public ClienteResponse actualizar(UUID id, ActualizarClienteRequest request, String rol, String usuario) {
         exigirGestion(rol);
         Cliente cliente = repository.findById(id).orElseThrow(ClienteException::clienteNoEncontrado);
         validarLicenciaVigente(request.vencimientoLicencia());
@@ -125,6 +144,7 @@ public class ClienteService {
                 request.nombres().trim(), request.apellidos().trim(),
                 request.email().trim().toLowerCase(), request.telefono(),
                 request.licenciaConducir(), request.vencimientoLicencia());
+        cliente.registrarEditor(usuario);
         return aRespuesta(repository.save(cliente));
     }
 
@@ -132,21 +152,60 @@ public class ClienteService {
     @Transactional(readOnly = true)
     public PaginaClientesResponse listar(String texto, Integer pagina, Integer tamano,
                                          Sort.Direction orden, String rol) {
+        return listar(texto, pagina, tamano, null, orden, rol);
+    }
+
+    /** Igual, eligiendo la columna por la que se ordena (solo las de COLUMNAS; si no, por apellidos). */
+    @Transactional(readOnly = true)
+    public PaginaClientesResponse listar(String texto, Integer pagina, Integer tamano, String ordenarPor,
+                                         Sort.Direction orden, String rol) {
         exigirGestion(rol);
         String patron = texto == null || texto.isBlank() ? "%" : "%" + texto.trim().toLowerCase() + "%";
         int paginaPedida = pagina == null ? 0 : Math.max(0, pagina);
         int tamanoPedido = tamano == null ? TAMANO_POR_DEFECTO : Math.min(TAMANO_MAXIMO, Math.max(1, tamano));
         Sort.Direction ordenSeguro = orden == null ? Sort.Direction.ASC : orden;
         Page<Cliente> resultado = repository.buscar(patron, PageRequest.of(paginaPedida, tamanoPedido,
-                Sort.by(ordenSeguro, "apellidos", "nombres")));
+                ordenDe(ordenarPor, ordenSeguro)));
         return new PaginaClientesResponse(resultado.getTotalElements(), paginaPedida, tamanoPedido,
                 resultado.getTotalPages(), resultado.getContent().stream().map(this::aRespuesta).toList());
+    }
+
+    private static final Set<String> COLUMNAS =
+            Set.of("numeroDocumento", "email", "telefono", "vencimientoLicencia", "creadoEn", "actualizadoEn");
+
+    private static Sort ordenDe(String columna, Sort.Direction direccion) {
+        if (columna == null || !COLUMNAS.contains(columna)) {
+            return Sort.by(direccion, "apellidos", "nombres");
+        }
+        return Sort.by(new Sort.Order(direccion, columna).nullsLast(), Sort.Order.asc("apellidos"));
+    }
+
+    /** Reporte: clientes registrados en un periodo, con el total de cada mes. Solo personal. */
+    @Transactional(readOnly = true)
+    public ReporteNuevosResponse reporteNuevos(LocalDate desde, LocalDate hasta, String rol) {
+        exigirGestion(rol);
+        LocalDate fin = hasta == null ? LocalDate.now(LIMA) : hasta;
+        LocalDate inicio = desde == null ? fin.minusMonths(11).withDayOfMonth(1) : desde;
+        if (inicio.isAfter(fin) || inicio.isBefore(fin.minusYears(5))) {
+            throw ClienteException.periodoInvalido();
+        }
+        List<Cliente> nuevos = repository.findByCreadoEnGreaterThanEqualAndCreadoEnLessThanOrderByCreadoEnDesc(
+                inicio.atStartOfDay(LIMA).toInstant(), fin.plusDays(1).atStartOfDay(LIMA).toInstant());
+        Map<YearMonth, Long> porMes = new LinkedHashMap<>();
+        for (YearMonth m = YearMonth.from(inicio); !m.isAfter(YearMonth.from(fin)); m = m.plusMonths(1)) {
+            porMes.put(m, 0L);   // los meses sin registros también salen, en cero
+        }
+        nuevos.forEach(c -> porMes.merge(YearMonth.from(c.getCreadoEn().atZone(LIMA)), 1L, Long::sum));
+        return new ReporteNuevosResponse(inicio, fin, nuevos.size(),
+                porMes.entrySet().stream()
+                        .map(e -> new ReporteNuevosResponse.Mes(e.getKey().toString(), e.getValue())).toList(),
+                nuevos.stream().map(this::aRespuesta).toList());
     }
 
     /** El perfil del cliente que inició sesión (se identifica por el correo del token). Solo rol CLIENTE. */
     @Transactional(readOnly = true)
     public ClienteResponse perfilPropio(String correo, String rol) {
-        return aRespuesta(clientePropio(correo, rol));
+        return sinAuditoria(aRespuesta(clientePropio(correo, rol)));
     }
 
     /** El cliente actualiza su teléfono y su licencia (la licencia debe estar vigente). */
@@ -156,7 +215,15 @@ public class ClienteService {
         validarLicenciaVigente(request.vencimientoLicencia());
         cliente.actualizarContacto(request.telefono().trim(), request.licenciaConducir().trim(),
                 request.vencimientoLicencia());
-        return aRespuesta(repository.save(cliente));
+        cliente.registrarEditor(correo);
+        return sinAuditoria(aRespuesta(repository.save(cliente)));
+    }
+
+    // El cliente no necesita saber qué empleado creó o tocó su ficha.
+    private static ClienteResponse sinAuditoria(ClienteResponse r) {
+        return new ClienteResponse(r.idCliente(), r.tipoDocumento(), r.numeroDocumento(), r.nombres(), r.apellidos(),
+                r.fechaNacimiento(), r.email(), r.telefono(), r.licenciaConducir(), r.vencimientoLicencia(),
+                r.licenciaVigente(), r.historialAlquileres(), null, null, null, null);
     }
 
     private Cliente clientePropio(String correo, String rol) {
@@ -220,6 +287,6 @@ public class ClienteService {
         return new ClienteResponse(c.getId(), c.getTipoDocumento(), c.getNumeroDocumento(),
                 c.getNombres(), c.getApellidos(), c.getFechaNacimiento(), c.getEmail(),
                 c.getTelefono(), c.getLicenciaConducir(), c.getVencimientoLicencia(),
-                licenciaVigente, List.of());
+                licenciaVigente, List.of(), c.getCreadoEn(), c.getCreadoPor(), c.getActualizadoEn(), c.getActualizadoPor());
     }
 }

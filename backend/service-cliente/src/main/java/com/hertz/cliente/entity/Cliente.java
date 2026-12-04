@@ -47,6 +47,13 @@ public class Cliente {
     @Column(name = "actualizado_en", insertable = false)
     private Instant actualizadoEn;
 
+    // Auditoría: quién creó la ficha y quién la modificó por última vez (correo del usuario).
+    @Column(name = "creado_por", updatable = false, length = 120)
+    private String creadoPor;
+
+    @Column(name = "actualizado_por", length = 120)
+    private String actualizadoPor;
+
     protected Cliente() {
     }
 
@@ -80,6 +87,19 @@ public class Cliente {
         this.licenciaConducir = licenciaConducir;
         this.vencimientoLicencia = vencimientoLicencia;
     }
+
+    public void registrarCreador(String usuario) {
+        this.creadoPor = usuario;
+    }
+
+    public void registrarEditor(String usuario) {
+        this.actualizadoPor = usuario;
+    }
+
+    public Instant getCreadoEn() { return creadoEn; }
+    public Instant getActualizadoEn() { return actualizadoEn; }
+    public String getCreadoPor() { return creadoPor; }
+    public String getActualizadoPor() { return actualizadoPor; }
 
     @PreUpdate
     void alActualizar() {

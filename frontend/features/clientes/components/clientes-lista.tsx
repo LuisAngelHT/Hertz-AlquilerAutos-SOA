@@ -1,15 +1,30 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowUpDown, BadgeCheck, ChevronLeft, ChevronRight, LoaderCircle, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, BadgeCheck, ChevronLeft, ChevronRight, LoaderCircle, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ApiRequestError } from "@/lib/api-client";
-import { listarClientes, type PaginaClientes } from "@/features/clientes/lib/cliente-api";
+import { listarClientes, type ColumnaCliente, type PaginaClientes } from "@/features/clientes/lib/cliente-api";
 
 // Clientes por página: con muchos clientes nunca se muestran todos juntos.
 const POR_PAGINA = 10;
+
+const COLUMNAS: { clave: ColumnaCliente; titulo: string }[] = [
+  { clave: "apellidos", titulo: "Cliente" },
+  { clave: "numeroDocumento", titulo: "Documento" },
+  { clave: "email", titulo: "Correo" },
+  { clave: "telefono", titulo: "Teléfono" },
+  { clave: "vencimientoLicencia", titulo: "Licencia" },
+  { clave: "creadoEn", titulo: "Creado" },
+  { clave: "actualizadoEn", titulo: "Modificado" },
+];
+
+function fechaHora(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  return new Intl.DateTimeFormat("es-PE", { dateStyle: "short", timeStyle: "short" }).format(new Date(iso));
+}
 
 interface ClientesListaProps {
   token: string;
@@ -20,6 +35,7 @@ interface ClientesListaProps {
 export function ClientesLista({ token, onAuthExpired }: ClientesListaProps) {
   const [texto, setTexto] = useState("");
   const [aplicado, setAplicado] = useState("");
+  const [columna, setColumna] = useState<ColumnaCliente>("apellidos");
   const [orden, setOrden] = useState<"ASC" | "DESC">("ASC");
   const [pagina, setPagina] = useState(0);
   const [cargando, setCargando] = useState(true);
@@ -40,7 +56,7 @@ export function ClientesLista({ token, onAuthExpired }: ClientesListaProps) {
 
   useEffect(() => {
     let activo = true;
-    listarClientes(token, { texto: aplicado, pagina, tamano: POR_PAGINA, orden })
+    listarClientes(token, { texto: aplicado, pagina, tamano: POR_PAGINA, ordenarPor: columna, orden })
       .then((datos) => {
         if (!activo) return;
         setResultado(datos);
@@ -61,7 +77,7 @@ export function ClientesLista({ token, onAuthExpired }: ClientesListaProps) {
     return () => {
       activo = false;
     };
-  }, [token, aplicado, pagina, orden, onAuthExpired]);
+  }, [token, aplicado, pagina, columna, orden, onAuthExpired]);
 
   function buscar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -78,9 +94,12 @@ export function ClientesLista({ token, onAuthExpired }: ClientesListaProps) {
     setPagina(nueva);
   }
 
-  function alternarOrden() {
+  // Clic en un encabezado: si ya ordenaba por esa columna invierte el sentido; si no, empieza ascendente.
+  function ordenarPorColumna(clave: ColumnaCliente) {
     setCargando(true);
-    setOrden((actual) => (actual === "ASC" ? "DESC" : "ASC"));
+    setPagina(0);
+    setOrden(clave === columna && orden === "ASC" ? "DESC" : "ASC");
+    setColumna(clave);
   }
 
   const desde = resultado && resultado.total > 0 ? resultado.pagina * resultado.tamano + 1 : 0;
@@ -114,17 +133,6 @@ export function ClientesLista({ token, onAuthExpired }: ClientesListaProps) {
               {cargando ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Search className="size-4" aria-hidden="true" />}
               Buscar
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={alternarOrden}
-              disabled={cargando}
-              aria-label={`Cambiar a orden ${orden === "ASC" ? "descendente" : "ascendente"}`}
-              className="h-11 rounded-xl border-zinc-200 px-4"
-            >
-              <ArrowUpDown className="size-4" aria-hidden="true" />
-              {orden === "ASC" ? "Ascendente" : "Descendente"}
-            </Button>
           </form>
           {error && (
             <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -147,31 +155,68 @@ export function ClientesLista({ token, onAuthExpired }: ClientesListaProps) {
             )}
           </div>
 
-          <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-zinc-200/80">
-            <ul className="divide-y divide-zinc-100">
-              {resultado.clientes.map((c) => (
-                <li key={c.idCliente} className="grid gap-1 px-5 py-4 sm:grid-cols-[2fr_1.2fr_1.6fr_auto] sm:items-center sm:gap-4">
-                  <div>
-                    <p className="text-sm font-semibold text-zinc-900">
+          <div className="overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-zinc-200/80">
+            <table className="w-full min-w-[64rem] text-left text-sm">
+              <thead className="border-b border-zinc-200 bg-zinc-50">
+                <tr>
+                  {COLUMNAS.map((col) => {
+                    const activa = col.clave === columna;
+                    const Icono = !activa ? ArrowUpDown : orden === "ASC" ? ArrowUp : ArrowDown;
+                    return (
+                      <th
+                        key={col.clave}
+                        scope="col"
+                        aria-sort={activa ? (orden === "ASC" ? "ascending" : "descending") : "none"}
+                        className="px-3 py-3 font-semibold text-zinc-700"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => ordenarPorColumna(col.clave)}
+                          disabled={cargando}
+                          className="inline-flex items-center gap-1.5 hover:text-zinc-950"
+                        >
+                          {col.titulo}
+                          <Icono className={`size-3.5 ${activa ? "text-amber-600" : "text-zinc-400"}`} aria-hidden="true" />
+                        </button>
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100">
+                {resultado.clientes.map((c) => (
+                  <tr key={c.idCliente} className="align-top hover:bg-zinc-50">
+                    <td className="px-3 py-3 font-semibold text-zinc-900">
                       {c.apellidos}, {c.nombres}
-                    </p>
-                    <p className="text-xs text-zinc-500">
-                      {c.tipoDocumento} · {c.numeroDocumento}
-                    </p>
-                  </div>
-                  <p className="text-sm text-zinc-600">{c.telefono ?? "Sin teléfono"}</p>
-                  <p className="break-all text-sm text-zinc-600">{c.email}</p>
-                  <span
-                    className={`inline-flex w-fit items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
-                      c.licenciaVigente ? "bg-emerald-50 text-emerald-700" : "bg-zinc-100 text-zinc-600"
-                    }`}
-                  >
-                    <BadgeCheck className="size-3.5" aria-hidden="true" />
-                    {c.licenciaVigente ? "Licencia vigente" : "Sin licencia vigente"}
-                  </span>
-                </li>
-              ))}
-            </ul>
+                    </td>
+                    <td className="px-3 py-3 whitespace-nowrap text-zinc-600">
+                      {c.tipoDocumento} {c.numeroDocumento}
+                    </td>
+                    <td className="px-3 py-3 break-all text-zinc-600">{c.email}</td>
+                    <td className="px-3 py-3 whitespace-nowrap text-zinc-600">{c.telefono ?? "—"}</td>
+                    <td className="px-3 py-3">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${
+                          c.licenciaVigente ? "bg-emerald-50 text-emerald-700" : "bg-zinc-100 text-zinc-600"
+                        }`}
+                      >
+                        <BadgeCheck className="size-3.5" aria-hidden="true" />
+                        {c.licenciaVigente ? "Vigente" : "No vigente"}
+                      </span>
+                      <p className="mt-1 text-xs text-zinc-500">{c.vencimientoLicencia ?? "Sin licencia"}</p>
+                    </td>
+                    <td className="px-3 py-3 text-zinc-600">
+                      <p className="whitespace-nowrap">{fechaHora(c.creadoEn)}</p>
+                      <p className="text-xs break-all text-zinc-500">{c.creadoPor ?? "—"}</p>
+                    </td>
+                    <td className="px-3 py-3 text-zinc-600">
+                      <p className="whitespace-nowrap">{fechaHora(c.actualizadoEn)}</p>
+                      <p className="text-xs break-all text-zinc-500">{c.actualizadoPor ?? "—"}</p>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
 
           {resultado.totalPaginas > 1 && (
